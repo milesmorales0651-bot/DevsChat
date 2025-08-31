@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Real-time Chat App</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/socket.io/4.7.2/socket.io.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+        }
+        
+        body {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .container {
+            width: 100%;
+            max-width: 400px;
+            margin: 0 20px;
+        }
+        
+        .auth-container, .chat-container {
+            background: rgba(255, 255, 255, 0.95);
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
+            backdrop-filter: blur(10px);
+        }
+        
+        .chat-container {
+            height: 600px;
+            display: flex;
+            flex-direction: column;
+            max-width: 800px;
+        }
+        
+        .hidden {
+            display: none;
+        }
+        
+        h1, h2 {
+            text-align: center;
+            margin-bottom: 30px;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        
+        .form-group {
+            margin-bottom: 20px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: 500;
+            color: #333;
+        }
+        
+        input {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #e1e5e9;
+            border-radius: 10px;
+            font-size: 16px;
+            transition: all 0.3s ease;
+            background: white;
+        }
+        
+        input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+        
+        button {
+            width: 100%;
+            padding: 12px;
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            border: none;
+            border-radius: 10px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            margin-bottom: 10px;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+        }
+        
+        button:active {
+            transform: translateY(0);
+        }
+        
+        .link-btn {
+            background: none;
+            color: #667eea;
+            text-decoration: underline;
+            font-weight: normal;
+        }
+        
+        .error {
+            color: #e74c3c;
+            font-size: 14px;
+            margin-top: 10px;
+            text-align: center;
+        }
+        
+        .success {
+            color: #27ae60;
+            font-size: 14px;
+            margin-top: 10px;
+            text-align: center;
+        }
+        
+        .chat-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            padding-bottom: 15px;
+            border-bottom: 2px solid #f0f0f0;
+        }
+        
+        .user-info {
+            font-weight: 600;
+            color: #333;
+        }
+        
+        .logout-btn {
+            width: auto;
+            padding: 8px 16px;
+            font-size: 14px;
+            margin: 0;
+        }
+        
+        .users-section {
+            margin-bottom: 20px;
+        }
+        
+        .users-list {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 10px;
+        }
+        
+        .user-item {
+            padding: 6px 12px;
+            background: #f8f9fa;
+            border-radius: 20px;
+            font-size: 14px;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border: 2px solid transparent;
+        }
+        
+        .user-item:hover {
+            background: #e9ecef;
+        }
+        
+        .user-item.selected {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+        }
+        
+        .user-item.online {
+            border-color: #28a745;
+        }
+        
+        .messages-container {
+            flex: 1;
+            overflow-y: auto;
+            border: 2px solid #f0f0f0;
+            border-radius: 10px;
+            padding: 15px;
+            margin-bottom: 15px;
+            background: #fafafa;
+        }
+        
+        .message {
+            margin-bottom: 12px;
+            padding: 10px 12px;
+            border-radius: 15px;
+            max-width: 70%;
+            word-wrap: break-word;
+            animation: slideIn 0.3s ease;
+        }
+        
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .message.sent {
+            background: linear-gradient(135deg, #667eea, #764ba2);
+            color: white;
+            margin-left: auto;
+            text-align: right;
+        }
+        
+        .message.received {
+            background: white;
+            border: 2px solid #e1e5e9;
+            margin-right: auto;
+        }
+        
+        .message-info {
+            font-size: 12px;
+            opacity: 0.7;
+            margin-top: 4px;
+        }
+        
+        .message-input-container {
+            display: flex;
+            gap: 10px;
+        }
+        
+        .message-input {
+            flex: 1;
+            margin-bottom: 0;
+        }
+        
+        .send-btn {
+            width: auto;
+            padding: 12px 20px;
+            margin: 0;
+        }
+        
+        .no-chat-selected {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 200px;
+            color: #666;
+            font-style: italic;
+        }
+        
+        @media (max-width: 480px) {
+            .container {
+                margin: 10px;
+            }
+            
+            .auth-container, .chat-container {
+                padding: 20px;
+            }
+            
+            .chat-container {
+                height: 500px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div id="authContainer" class="auth-container">
+            <div id="loginForm">
+                <h1>Welcome Back</h1>
+                <div class="form-group">
+                    <label for="loginEmail">Email</label>
+                    <input type="email" id="loginEmail" required>
+                </div>
+                <div class="form-group">
+                    <label for="loginPassword">Password</label>
+                    <input type="password" id="loginPassword" required>
+                </div>
+                <button onclick="login()">Sign In</button>
+                <button class="link-btn" onclick="showRegister()">Don't have an account? Sign up</button>
+                <div id="loginError" class="error"></div>
+            </div>
+            
+            <div id="registerForm" class="hidden">
+                <h1>Create Account</h1>
+                <div class="form-group">
+                    <label for="registerName">Full Name</label>
+                    <input type="text" id="registerName" required>
+                </div>
+                <div class="form-group">
+                    <label for="registerEmail">Email</label>
+                    <input type="email" id="registerEmail" required>
+                </div>
+                <div class="form-group">
+                    <label for="registerPassword">Password</label>
+                    <input type="password" id="registerPassword" required>
+                </div>
+                <button onclick="register()">Create Account</button>
+                <button class="link-btn" onclick="showLogin()">Already have an account? Sign in</button>
+                <div id="registerError" class="error"></div>
+                <div id="registerSuccess" class="success"></div>
+            </div>
+        </div>
+        
+        <div id="chatContainer" class="chat-container hidden">
+            <div class="chat-header">
+                <div class="user-info">
+                    Welcome, <span id="currentUser"></span>
+                </div>
+                <button class="logout-btn" onclick="logout()">Logout</button>
+            </div>
+            
+            <div class="users-section">
+                <h3>Users</h3>
+                <div id="usersList" class="users-list"></div>
+            </div>
+            
+            <div id="messagesContainer" class="messages-container">
+                <div class="no-chat-selected">Select a user to start chatting</div>
+            </div>
+            
+            <div class="message-input-container">
+                <input type="text" id="messageInput" class="message-input" placeholder="Type your message..." disabled>
+                <button id="sendBtn" class="send-btn" onclick="sendMessage()" disabled>Send</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let socket;
+        let currentUser = null;
+        let selectedRecipient = null;
+        let users = [];
+        let messages = {};
+        
+        const API_BASE = 'http://localhost:3000';
+        
+        function showRegister() {
+            document.getElementById('loginForm').classList.add('hidden');
+            document.getElementById('registerForm').classList.remove('hidden');
+            clearErrors();
+        }
+        
+        function showLogin() {
+            document.getElementById('registerForm').classList.add('hidden');
+            document.getElementById('loginForm').classList.remove('hidden');
+            clearErrors();
+        }
+        
+        function clearErrors() {
+            document.getElementById('loginError').textContent = '';
+            document.getElementById('registerError').textContent = '';
+            document.getElementById('registerSuccess').textContent = '';
+        }
+        
+        async function register() {
+            const name = document.getElementById('registerName').value;
+            const email = document.getElementById('registerEmail').value;
+            const password = document.getElementById('registerPassword').value;
+            
+            if (!name || !email || !password) {
+                document.getElementById('registerError').textContent = 'All fields are required';
+                return;
+            }
+            
+            try {
+                const response = await fetch(`${API_BASE}/auth/register`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name, email, password })
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    document.getElementById('registerSuccess').textContent = 'Account created successfully! Please login.';
+                    document.getElementById('registerError').textContent = '';
+                    setTimeout(showLogin, 2000);
+                } else {
+                    document.getElementById('registerError').textContent = data.message || 'Registration failed';
+                }
+            } catch (error) {
+                document.getElementById('registerError').textContent = 'Network error. Please try again.';
+            }
+        }
+        
+        async function login() {
+            const email = document.getElementById('loginEmail').value;
+            const password = document.getElementById('loginPassword').value;
+            
+            if (!email || !password) {
+                document.getElementById('loginError').textContent = 'Email and password are required';
+                return;
+            }
+            
+            try {
+                const response = await fetch(`${API_BASE}/auth/login`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ email, password })
+                });
+                
+                const data = await response.json();
+                
+                if (response.ok) {
+                    localStorage.setItem('token', data.token);
+                    currentUser = data.user;
+                    initializeChat();
+                } else {
+                    document.getElementById('loginError').textContent = data.message || 'Login failed';
+                }
+            } catch (error) {
+                document.getElementById('loginError').textContent = 'Network error. Please try again.';
+            }
+        }
+        
+        function logout() {
+            localStorage.removeItem('token');
+            if (socket) {
+                socket.disconnect();
+            }
+            currentUser = null;
+            selectedRecipient = null;
+            users = [];
+            messages = {};
+            
+            document.getElementById('authContainer').classList.remove('hidden');
+            document.getElementById('chatContainer').classList.add('hidden');
+            
+            document.getElementById('loginEmail').value = '';
+            document.getElementById('loginPassword').value = '';
+            clearErrors();
+        }
+        
+        function initializeChat() {
+            document.getElementById('authContainer').classList.add('hidden');
+            document.getElementById('chatContainer').classList.remove('hidden');
+            document.getElementById('currentUser').textContent = currentUser.name;
+            
+            const token = localStorage.getItem('token');
+            socket = io(API_BASE, {
+                auth: { token }
+            });
+            
+            socket.on('connect', () => {
+                console.log('Connected to server with ID:', socket.id);
+            });
+            
+            socket.on('connect_error', (error) => {
+                console.error('Connection error:', error);
+            });
+            
+            socket.on('users', (usersList) => {
+                users = usersList.filter(user => user._id !== currentUser._id);
+                renderUsers();
+            });
+            
+            socket.on('message', (message) => {
+                console.log('Received message:', message);
+                const chatId = message.sender._id === currentUser._id ? message.recipient._id : message.sender._id;
+                if (!messages[chatId]) {
+                    messages[chatId] = [];
+                }
+                messages[chatId].push(message);
+                
+                if (selectedRecipient && (chatId === selectedRecipient._id)) {
+                    renderMessages();
+                    scrollToBottom();
+                }
+            });
+            
+            socket.on('disconnect', () => {
+                console.log('Disconnected from server');
+            });
+        }
+        
+        function renderUsers() {
+            const usersList = document.getElementById('usersList');
+            usersList.innerHTML = '';
+            
+            users.forEach(user => {
+                const userItem = document.createElement('div');
+                userItem.className = `user-item ${user.online ? 'online' : ''} ${selectedRecipient && selectedRecipient._id === user._id ? 'selected' : ''}`;
+                userItem.textContent = user.name;
+                userItem.onclick = () => selectUser(user);
+                usersList.appendChild(userItem);
+            });
+        }
+        
+        async function selectUser(user) {
+            selectedRecipient = user;
+            renderUsers();
+            
+            document.getElementById('messageInput').disabled = false;
+            document.getElementById('sendBtn').disabled = false;
+            
+            if (!messages[user._id]) {
+                try {
+                    const token = localStorage.getItem('token');
+                    const response = await fetch(`${API_BASE}/messages/${user._id}`, {
+                        headers: { 'Authorization': `Bearer ${token}` }
+                    });
+                    
+                    if (response.ok) {
+                        const data = await response.json();
+                        messages[user._id] = data;
+                    } else {
+                        messages[user._id] = [];
+                    }
+                } catch (error) {
+                    console.error('Error fetching messages:', error);
+                    messages[user._id] = [];
+                }
+            }
+            
+            renderMessages();
+            scrollToBottom();
+        }
+        
+        function renderMessages() {
+            const messagesContainer = document.getElementById('messagesContainer');
+            
+            if (!selectedRecipient) {
+                messagesContainer.innerHTML = '<div class="no-chat-selected">Select a user to start chatting</div>';
+                return;
+            }
+            
+            const userMessages = messages[selectedRecipient._id] || [];
+            
+            messagesContainer.innerHTML = '';
+            
+            userMessages.forEach(message => {
+                const messageDiv = document.createElement('div');
+                messageDiv.className = `message ${message.sender._id === currentUser._id ? 'sent' : 'received'}`;
+                
+                const messageContent = document.createElement('div');
+                messageContent.textContent = message.content;
+                
+                const messageInfo = document.createElement('div');
+                messageInfo.className = 'message-info';
+                messageInfo.textContent = new Date(message.createdAt).toLocaleTimeString();
+                
+                messageDiv.appendChild(messageContent);
+                messageDiv.appendChild(messageInfo);
+                messagesContainer.appendChild(messageDiv);
+            });
+        }
+        
+        function scrollToBottom() {
+            const messagesContainer = document.getElementById('messagesContainer');
+            messagesContainer.scrollTop = messagesContainer.scrollHeight;
+        }
+        
+        function sendMessage() {
+            const messageInput = document.getElementById('messageInput');
+            const content = messageInput.value.trim();
+            
+            if (!content || !selectedRecipient) return;
+            
+            console.log('Sending message:', content, 'to:', selectedRecipient.name);
+            
+            socket.emit('message', {
+                recipient: selectedRecipient._id,
+                content: content
+            });
+            
+            messageInput.value = '';
+        }
+        
+        document.getElementById('messageInput').addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                sendMessage();
+            }
+        });
+        
+        window.addEventListener('load', () => {
+            const token = localStorage.getItem('token');
+            if (token) {
+                fetch(`${API_BASE}/auth/me`, {
+                    headers: { 'Authorization': `Bearer ${token}` }
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.user) {
+                        currentUser = data.user;
+                        initializeChat();
+                    }
+                })
+                .catch(() => {
+                    localStorage.removeItem('token');
+                });
+            }
+        });
+    </script>
+</body>
+</html>
